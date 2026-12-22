@@ -1,0 +1,37 @@
+# Configuración de Render: crea la API y el catálogo (ver PUBLICAR.md).
+# Las variables con "sync: false" se piden al crear los servicios
+services:
+  - type: web
+    name: panaderia-api
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
+    buildFilter:
+      ignoredPaths:
+        - frontend/**
+        - "*.md"
+    envVars:
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGIN
+        sync: false
+      - key: TRUST_PROXY
+        value: "1"
+
+  - type: web
+    name: panaderia-catalogo
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false
+      - key: VITE_NOMBRE_COMERCIO
+        sync: false
+      - key: VITE_WHATSAPP
+        sync: false

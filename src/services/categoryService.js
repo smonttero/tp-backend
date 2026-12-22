@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { Category } from "../models/categoryModel.js";
+import { Product } from "../models/productModel.js";
 import { ErrorApp } from "../utils/ErrorApp.js";
 
 // GET: devuelve todas las categorías ordenadas por nombre
@@ -33,6 +34,14 @@ export const createCategory = async (data) => {
 export const deleteCategory = async (id) => {
   if (!mongoose.isValidObjectId(id)) {
     throw new ErrorApp("El id no es válido", 400);
+  }
+
+  // No se borra una categoría en uso: sus productos quedarían sin categoría
+  if (await Product.exists({ category: id })) {
+    throw new ErrorApp(
+      "No se puede eliminar una categoría que tiene productos",
+      409
+    );
   }
 
   const eliminada = await Category.findByIdAndDelete(id);

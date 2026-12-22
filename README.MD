@@ -49,8 +49,9 @@ Un producto pertenece a **una** categoría (referencia por `_id`), y una categor
 | `_id` | ObjectId | Generado automáticamente |
 | `name` | String | Obligatorio, entre 3 y 60 caracteres |
 | `description` | String | Obligatorio, entre 3 y 200 caracteres |
+| `imageUrl` | String | Opcional. URL `http` o `https` de la foto, hasta 500 caracteres (no se suben archivos) |
 | `price` | Number | Obligatorio, mayor o igual a 0 |
-| `stock` | Number | Obligatorio, entero, mayor o igual a 0 |
+| `stock` | Number | Obligatorio, mayor o igual a 0. Entero, salvo en productos por `kg` (hasta 3 decimales) |
 | `unit` | String | `unidad`, `docena`, `kg` o `porcion` (por defecto `unidad`) |
 | `isGlutenFree` | Boolean | Por defecto `false` |
 | `isAvailable` | Boolean | Por defecto `true` |
@@ -70,6 +71,8 @@ Un producto pertenece a **una** categoría (referencia por `_id`), y una categor
 | `isActive` | Boolean | Por defecto `true`. Un usuario inactivo no puede iniciar sesión |
 | `createdAt` | Date | Automático |
 | `updatedAt` | Date | Automático |
+
+La colección `orders` guarda `customerName`, `phone`, `notes`, `items` (producto, nombre, unidad, precio unitario y cantidad), `total`, `status` y las fechas.
 
 La colección `users` no se relaciona con las otras: se usa para la autenticación y para distinguir roles. La contraseña se hashea con un `pre-save hook` de Mongoose.
 
@@ -107,17 +110,19 @@ npm install
 
 ### Variables de entorno
 
-El repositorio incluye un archivo `.env` con valores de ejemplo para una base local:
+El archivo `.env` no se versiona. Copiá `.env.example` como `.env`; estos son los valores de ejemplo para una base local:
 
 ```env
 MONGO_URI=mongodb://127.0.0.1:27017/panaderia
 PORT=3000
 JWT_SECRET=clave_secreta_de_ejemplo_cambiar
+CORS_ORIGIN=http://localhost:5173
+TRUST_PROXY=0
 ```
 
-`JWT_SECRET` es la clave con la que se firman los tokens. El valor del repositorio es solo de ejemplo: en un proyecto real nunca se sube al repositorio.
+`JWT_SECRET` es la clave con la que se firman los tokens. El valor de ejemplo no sirve para producción: usá una clave larga y aleatoria y nunca la subas al repositorio. La API no arranca si falta, ni si se usa la de ejemplo con `NODE_ENV=production` o con una base que no sea local.
 
-También hay un `.env.example` con el mismo formato. Si usás otra conexión (por ejemplo MongoDB Atlas), cambiá `MONGO_URI`.
+`CORS_ORIGIN` son los dominios del front-end que pueden llamar a la API (separados por coma) y `TRUST_PROXY` la cantidad de proxies delante de la app (en un hosting suele ser `1`). Si usás otra conexión (por ejemplo MongoDB Atlas), cambiá `MONGO_URI`.
 
 ### Cargar los datos de ejemplo (opcional)
 
@@ -126,18 +131,47 @@ Los datos de ejemplo están en la carpeta `panaderia-db`. Se importan desde Mong
 ### Ejecución
 
 ```bash
-npm start
+npm start      # ejecución normal
+npm run dev    # se reinicia al guardar cambios
 ```
 
 El servidor queda disponible en `http://localhost:3000`. La consola debe mostrar la conexión a la base y el mensaje `Servidor corriendo`.
 
 ### Crear un administrador
 
-Los usuarios que se registran por la API siempre son `customer`: el rol no se puede elegir al registrarse, para que nadie pueda darse permisos de administrador. Para crear el primer administrador:
+Los usuarios que se registran por la API siempre son `customer`: el rol no se puede elegir al registrarse, para que nadie pueda darse permisos de administrador. Para crear un administrador:
 
-1. Registrá un usuario con `POST /users` (ver ejemplos más abajo).
-2. En MongoDB Compass, abrí la colección `users`, editá ese documento y cambiá el campo `role` de `"customer"` a `"admin"`.
-3. Iniciá sesión con `POST /users/login` y usá el token recibido para las rutas protegidas.
+```bash
+npm run crear-admin
+```
+
+El script pide el email, el nombre y la contraseña (no se muestra al escribirla) y usa la base de `MONGO_URI`. Si el email ya está registrado, pide confirmación, le da el rol de administrador y le cambia la contraseña. Después iniciá sesión con `POST /users/login` y usá el token recibido para las rutas protegidas.
+
+---
+
+## 🛒 Catálogo web (React)
+
+En `frontend/` está el catálogo para clientes: productos por categoría, filtro sin TACC, carrito, envío del pedido y aviso opcional por WhatsApp.
+
+Con la API corriendo, en otra terminal:
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Se abre en `http://localhost:5173`. Para cambiar la URL de la API, el nombre del comercio o el número de WhatsApp, copiá `frontend/.env.example` como `frontend/.env.local`.
+
+### Panel de administración
+
+En `http://localhost:5173/#admin`. Se entra con un usuario administrador (ver [Crear un administrador](#crear-un-administrador)) y muestra los pedidos por estado, con botones para cambiarlos. La lista se actualiza cada 30 segundos y la sesión vence a la hora. En la pestaña **Productos** se crean categorías y se dan de alta o editan productos: precio, unidad, stock, foto (por URL) y si se muestran en el catálogo.
+
+---
+
+## 🌐 Publicación
+
+La guía paso a paso está en [PUBLICAR.md](PUBLICAR.md) y la configuración de Render en `render.yaml`.
 
 ---
 
@@ -145,34 +179,45 @@ Los usuarios que se registran por la API siempre son `customer`: el rol no se pu
 
 ```
 tp-backend/
-├── .env
 ├── .env.example
 ├── .gitignore
 ├── package.json
+├── scripts/
+│   └── crearAdmin.js         # Crea un administrador desde la consola
 └── src/
     ├── index.js              # Punto de entrada: Express, CORS y rutas
     ├── models/               # Esquemas de Mongoose
     │   ├── categoryModel.js
     │   ├── productModel.js
-    │   └── userModel.js
+    │   ├── userModel.js
+    │   └── orderModel.js
     ├── services/             # Lógica de negocio y acceso a la base de datos
     │   ├── categoryService.js
     │   ├── productService.js
-    │   └── userService.js
+    │   ├── userService.js
+    │   ├── orderService.js
+    │   └── stockService.js   # Descuenta y devuelve stock
     ├── controllers/          # Manejo de request y response HTTP
     │   ├── categoryController.js
     │   ├── productController.js
-    │   └── userController.js
+    │   ├── userController.js
+    │   └── orderController.js
     ├── routes/               # Definición de rutas
     │   ├── categoryRoute.js
     │   ├── productRoute.js
-    │   └── userRoute.js
+    │   ├── userRoute.js
+    │   └── orderRoute.js
     ├── middleware/
-    │   └── verifyToken.js    # Verifica el JWT y el rol de administrador
+    │   ├── verifyToken.js    # Verifica el JWT y el rol de administrador
+    │   ├── loginLimiter.js   # Limita los intentos fallidos de login
+    │   ├── orderLimiter.js   # Limita el alta de pedidos
+    │   ├── registerLimiter.js # Limita el registro de usuarios
+    │   └── errorHandler.js   # Responde los errores en JSON
     ├── config/
     │   ├── config.js         # Lectura de variables de entorno
     │   └── db.js             # Conexión a MongoDB
     └── utils/
+        ├── cantidad.js       # Redondeo y validación de cantidades
         └── ErrorApp.js       # Error personalizado con código HTTP
 ```
 
@@ -209,6 +254,35 @@ Las rutas marcadas como **Admin** requieren enviar un token en el header `Author
 | PATCH | `/products/:id` | Actualiza los campos que se envían | Admin | 200 |
 | DELETE | `/products/:id` | Elimina un producto | Admin | 200 |
 
+### Pedidos (`/orders`)
+
+| Método | Ruta | Descripción | Acceso | Código de éxito |
+|---|---|---|---|---|
+| POST | `/orders` | Crea un pedido (hasta 20 cada 15 minutos por IP) | Público | 201 |
+| GET | `/orders` | Lista los pedidos, del más nuevo al más viejo. Filtro opcional: `?status=pendiente` | Admin | 200 |
+| GET | `/orders/:id` | Devuelve un pedido | Admin | 200 |
+| PATCH | `/orders/:id/status` | Cambia el estado: `pendiente`, `listo`, `entregado` o `cancelado` | Admin | 200 |
+
+Body de `POST /orders`:
+
+```json
+{
+  "customerName": "María Pérez",
+  "phone": "11 5555-0000",
+  "notes": "Paso a las 18",
+  "items": [{ "product": "665f1a2b3c4d5e6f7a8b2001", "quantity": 2 }]
+}
+```
+
+El precio y el total los calcula el servidor con los datos del producto, y quedan guardados en el pedido aunque el precio cambie después. Solo los productos que se venden por `kg` admiten cantidades con decimales. Un producto con stock 0 figura agotado y no se puede pedir. Crear un pedido descuenta el stock, y se rechaza si no alcanza. Cancelarlo lo devuelve y reactivarlo lo vuelve a descontar.
+
+### Estado (`/health`)
+
+| Método | Ruta | Descripción | Acceso | Código de éxito |
+|---|---|---|---|---|
+| GET | `/health` | Indica si la API está conectada a la base (503 si no) | Público | 200 |
+| GET | `/health/ip` | Muestra con qué IP ve la API a quien consulta | Público | 200 |
+
 ### Códigos de error
 
 | Código | Cuándo ocurre |
@@ -217,7 +291,8 @@ Las rutas marcadas como **Admin** requieren enviar un token en el header `Author
 | 401 | Falta el token, es inválido o venció, o las credenciales del login son incorrectas |
 | 403 | El token es válido, pero el usuario no es administrador |
 | 404 | El recurso no existe, o la ruta no existe |
-| 409 | Ya existe una categoría con ese nombre, o un usuario con ese email |
+| 409 | Ya existe una categoría con ese nombre o un usuario con ese email, se intenta eliminar una categoría con productos, o el pedido cambió mientras se lo actualizaba |
+| 429 | Demasiadas peticiones desde una misma IP: 10 logins fallidos cada 15 minutos, 20 pedidos cada 15 minutos o 10 registros por hora |
 | 500 | Error interno del servidor |
 
 Todas las respuestas de error tienen este formato:
@@ -426,6 +501,7 @@ Body:
 {
   "name": "Pan de salvado",
   "description": "Pan casero con salvado, ideal para el desayuno.",
+  "imageUrl": "https://example.com/pan-de-salvado.jpg",
   "price": 3600,
   "stock": 20,
   "unit": "unidad",
@@ -490,6 +566,7 @@ Si no se envía ningún campo válido → **400**:
 - Alta, listado y baja de **categorías**.
 - Relación `products → categories` con `populate` en las lecturas.
 - Verificación de que la categoría exista al crear o actualizar un producto.
+- **Pedidos** para retirar en el local, con total calculado en el servidor y estados.
 - **Registro de usuarios** con contraseña hasheada (bcrypt) mediante un `pre-save hook`.
 - **Login con JWT** (el token vence a la hora).
 - **Middleware de autenticación y autorización**: las rutas de creación, actualización y eliminación solo las pueden usar administradores.
@@ -498,12 +575,11 @@ Si no se envía ningún campo válido → **400**:
 - Capa de servicios separada de los controladores.
 - Manejo de errores con códigos HTTP apropiados (200, 201, 400, 401, 403, 404, 409, 500).
 - Variables de entorno con `dotenv`.
-- CORS habilitado.
+- CORS restringido a los dominios del front-end.
+- Límite de intentos fallidos de login.
+- No se puede eliminar una categoría que tenga productos.
 
 ### A futuro
 
-- Colección de **pedidos**, para que los clientes armen compras que se retiran en el local.
 - Endpoints para gestionar usuarios (listar, cambiar rol y cambiar contraseña) sin tener que editar la base a mano.
-- Impedir la eliminación de una categoría que tenga productos asociados.
 - Búsqueda por texto y filtros por categoría y por productos sin TACC.
-- Restringir CORS a los dominios del front-end.

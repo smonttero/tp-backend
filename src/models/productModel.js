@@ -18,6 +18,14 @@ const productSchema = new mongoose.Schema(
       trim: true,
     },
 
+    // Dirección de la foto; la imagen se aloja fuera de la API
+    imageUrl: {
+      type: String,
+      trim: true,
+      maxLength: [500, "La URL de la imagen es demasiado larga"],
+      match: [/^https?:\/\/\S+$/i, "La URL de la imagen debe empezar con http:// o https://"],
+    },
+
     price: {
       type: Number,
       required: [true, "El precio es obligatorio"],
@@ -28,10 +36,6 @@ const productSchema = new mongoose.Schema(
       type: Number,
       required: [true, "El stock es obligatorio"],
       min: [0, "El stock no puede ser negativo"],
-      validate: {
-        validator: Number.isInteger,
-        message: "El stock tiene que ser un número entero",
-      },
     },
 
     unit: {

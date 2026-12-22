@@ -2,11 +2,13 @@ import mongoose from "mongoose";
 import { Product } from "../models/productModel.js";
 import { Category } from "../models/categoryModel.js";
 import { ErrorApp } from "../utils/ErrorApp.js";
+import { esCantidadValida } from "../utils/cantidad.js";
 
 // Campos que se aceptan desde el body. Cualquier otro se ignora.
 const CAMPOS_PERMITIDOS = [
   "name",
   "description",
+  "imageUrl",
   "price",
   "stock",
   "unit",
@@ -38,6 +40,21 @@ const verificarCategoria = async (categoryId) => {
 
   if (!existe) {
     throw new ErrorApp("La categoría indicada no existe", 400);
+  }
+};
+
+// El stock depende de la unidad: por kg admite gramos, el resto son enteros
+const verificarStock = (stock, unit) => {
+  const numero = Number(stock);
+
+  // Si no es un número, el error lo da la validación del modelo
+  if (Number.isFinite(numero) && !esCantidadValida(numero, unit)) {
+    throw new ErrorApp(
+      unit === "kg"
+        ? "El stock admite hasta 3 decimales"
+        : "El stock tiene que ser un número entero",
+      400
+    );
   }
 };
 
@@ -83,6 +100,8 @@ export const createProduct = async (data) => {
       await verificarCategoria(campos.category);
     }
 
+    verificarStock(campos.stock, campos.unit);
+
     const producto = await Product.create(campos);
     return await producto.populate("category");
   } catch (error) {
@@ -105,8 +124,13 @@ export const updateProduct = async (id, data) => {
       await verificarCategoria(campos.category);
     }
 
+    if (campos.stock !== undefined || campos.unit !== undefined) {
+      const actual = await Product.findById(id);
+      verificarStock(campos.stock ?? actual?.stock, campos.unit ?? actual?.unit);
+    }
+
     const producto = await Product.findByIdAndUpdate(id, campos, {
-      new: true,
+      returnDocument: "after",
       runValidators: true,
     }).populate("category");
 
